@@ -95,15 +95,8 @@ export function hasMalformedEncoding(pathname: string): boolean {
 }
 
 /**
- * Three jobs: send the bare domain to www (except the MCP server, see
- * `lib/canonical-host`), deny the scrapers in `lib/blocked-crawlers`, and catch
- * an OAuth code that landed somewhere other than the callback.
- *
- * This used to also call supabase.auth.getUser() on `/` to bounce signed-in
- * users past the marketing landing page. There is no landing page now, `/` is
- * the catalog for everyone, so that Supabase round trip is gone. Route handlers
- * that need auth verify it themselves, and the browser client refreshes its own
- * tokens.
+ * Send the bare domain to www (see `lib/canonical-host`), deny the scrapers in
+ * `lib/blocked-crawlers`, and normalize malformed and course-code URLs.
  */
 export function middleware(request: NextRequest) {
   const url = request.nextUrl
@@ -122,28 +115,6 @@ export function middleware(request: NextRequest) {
     })
   }
 
-  // Supabase sometimes redirects to Site URL root (?code=...) instead of
-  // /auth/callback when the requested redirect URL isn't whitelisted. Page
-  // routes only. An API route is free to take a `code` query param of its own,
-  // and rewriting that to the OAuth callback would break it.
-  if (
-    !url.pathname.startsWith('/api/') &&
-    url.pathname !== '/auth/callback' &&
-    url.searchParams.has('code')
-  ) {
-    const code = url.searchParams.get('code')!
-    const callbackUrl = new URL('/auth/callback', url.origin)
-    callbackUrl.searchParams.set('code', code)
-
-    const nextParams = new URLSearchParams(url.searchParams)
-    nextParams.delete('code')
-    const nextPath =
-      url.pathname + (nextParams.toString() ? `?${nextParams.toString()}` : '')
-    callbackUrl.searchParams.set('next', nextPath || '/')
-
-    return NextResponse.redirect(callbackUrl)
-  }
-
   // A path with broken percent-encoding (`/%`, `/instructors/%FF`) made the
   // router throw while decoding params, and the visitor got a bare plain-text
   // "Internal Server Error". Serve the ordinary not-found page instead.
@@ -160,8 +131,7 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Stays broad so a `?code=` landing on any path still reaches the callback
-  // fallback above, and so the crawler block covers the API routes as well.
+  // Stays broad so the crawler block covers the API routes as well.
   //
   // `robots.txt` and `sitemap.xml` stay out on purpose: a blocked crawler
   // should still be able to read the robots.txt that tells it to stop.

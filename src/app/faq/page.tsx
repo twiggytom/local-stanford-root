@@ -100,25 +100,6 @@ export default function FaqPage() {
 
           <section>
             <h2 className="text-lg font-semibold text-foreground mb-2">
-              Can I use Stanford Root from Claude or another AI assistant?
-            </h2>
-            <p>
-              Yes. Stanford Root has an MCP server, so Claude, Codex, or any assistant that supports MCP
-              can search courses, read evaluations, and plan your saved schedule after you sign in with
-              your Stanford account. It never enrolls you in anything. The{' '}
-              <Link href="/connect" className="text-primary hover:underline">
-                MCP page
-              </Link>{' '}
-              shows how to add it, and you can remove an assistant&apos;s access from{' '}
-              <Link href="/connected-apps" className="text-primary hover:underline">
-                Connected apps
-              </Link>
-              .
-            </p>
-          </section>
-
-          <section>
-            <h2 className="text-lg font-semibold text-foreground mb-2">
               Is Stanford Root affiliated with Stanford University?
             </h2>
             <p>

@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { mergeCourseRows } from '@/lib/supabase-admin'
+import { mergeCourseRows } from '@/lib/course-rows'
 import { rowToCourse } from '@/lib/course-mapper'
 import { isScheduledForTerm, scheduledSectionIds } from '@/lib/schedule-utils'
 import {

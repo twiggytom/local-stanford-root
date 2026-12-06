@@ -8,13 +8,11 @@ import type { Course, Section } from '@/types/course'
  */
 
 const toast = vi.fn()
-vi.mock('@/lib/supabase', () => ({ supabase: {} }))
-vi.mock('@/lib/analytics', () => ({ track: vi.fn(), trackOnce: vi.fn() }))
+vi.mock('@/lib/analytics', () => ({ track: vi.fn() }))
 vi.mock('sonner', () => ({ toast: (...args: unknown[]) => toast(...args) }))
 
 const { useCartStore } = await import('@/lib/cart-store')
 const { useCourseStore } = await import('@/lib/store')
-const { mergeSchedules, mergeScheduleDocs } = await import('@/lib/schedule-sync')
 const { isRepeatableCourse, entryKey } = await import('@/lib/repeatable-courses')
 const { termUnitRange } = await import('@/lib/schedule-totals')
 const { isScheduledForTerm } = await import('@/lib/schedule-utils')
@@ -161,50 +159,5 @@ describe('plans', () => {
     addItem(MATH, A, 100)
     expect(switchPlan(W, 'A').map(i => i.id)).toEqual(['MATH51'])
     expect(saved()).toEqual([['MATH51', W, [200]]])
-  })
-})
-
-describe('merging devices', () => {
-  const jA = { id: 'MUSIC181', selectedTerm: A, selectedSectionIds: [7322] }
-  const jW = { id: 'MUSIC181', selectedTerm: W, selectedSectionIds: [7485] }
-  const mA = { id: 'MATH51', selectedTerm: A }
-  const mW = { id: 'MATH51', selectedTerm: W }
-  const doc = (schedule: object[]) => ({ schedule, plans: {} }) as Parameters<typeof mergeScheduleDocs>[1]
-
-  it('keeps both quarters when they agree', () => {
-    expect(mergeSchedules([jA, jW], [jA, jW], [jA, jW])).toEqual([jA, jW])
-    expect(mergeScheduleDocs(doc([jA, jW]), doc([jA, jW]), doc([jA, jW])).schedule).toEqual([jA, jW])
-  })
-
-  it('keeps a quarter each device added', () => {
-    expect(mergeSchedules([], [jA], [jW])).toEqual([jW, jA])
-    expect(mergeScheduleDocs(doc([]), doc([jA]), doc([jW])).schedule).toEqual([jW, jA])
-    expect(mergeScheduleDocs(null, doc([jA]), doc([jW])).schedule).toEqual([jW, jA])
-  })
-
-  it('takes the second quarter the MCP added', () => {
-    expect(mergeScheduleDocs(doc([jA]), doc([jA]), doc([jA, jW])).schedule).toEqual([jA, jW])
-  })
-
-  it('removes only the quarter removed, from either side', () => {
-    expect(mergeSchedules([jA, jW], [jA], [jA, jW])).toEqual([jA])
-    expect(mergeSchedules([jA, jW], [jA, jW], [jW])).toEqual([jW])
-  })
-
-  it('takes each side\'s change to its own quarter', () => {
-    const a2 = { ...jA, selectedUnits: 2 }
-    const w3 = { ...jW, selectedUnits: 3 }
-    expect(mergeSchedules([jA, jW], [a2, jW], [jA, w3])).toEqual([a2, w3])
-  })
-
-  it('still holds one entry for a course that is not repeatable', () => {
-    expect(mergeScheduleDocs(doc([mA]), doc([mW]), doc([mA])).schedule).toEqual([mW])
-    expect(mergeScheduleDocs(doc([]), doc([mA]), doc([mW])).schedule).toHaveLength(1)
-  })
-
-  it('keeps both when one quarter has plans', () => {
-    const plans = { [W]: { order: ['A', 'B'], active: 'B', parked: { A: [jW] } } }
-    const both = { schedule: [jA, jW], plans } as Parameters<typeof mergeScheduleDocs>[1]
-    expect(mergeScheduleDocs(both, both, both)).toEqual(both)
   })
 })

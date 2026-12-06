@@ -14,7 +14,7 @@ import {
   unitsLabel,
 } from '@/lib/utils'
 import { filterCourses, filterCoursesForFacets } from '@/lib/course-filter'
-import { mergeCourseRows } from '@/lib/supabase-admin'
+import { mergeCourseRows } from '@/lib/course-rows'
 import {
   buildInstructorDirectory,
   hasFullFirstName,
@@ -73,7 +73,37 @@ export async function getAllCoursesFromDump(): Promise<Course[]> {
   return [...(await loadFullById()).values()]
 }
 
-/** Instant course lookup from the prebuilt dump (no Supabase). */
+let rawById: Map<string, DumpRow> | null = null
+let rawLoad: Promise<Map<string, DumpRow>> | null = null
+
+/**
+ * The full dump's row for a course exactly as the browser receives it (raw
+ * snake_case columns, not mapped to a Course), for the /api/courses/[courseId]
+ * and /api/courses/batch routes. Null when the course or the dump is missing.
+ */
+export async function getRawRowFromDump(courseId: string): Promise<DumpRow | null> {
+  try {
+    if (!rawById) {
+      if (!rawLoad) {
+        rawLoad = (async () => {
+          const rows = JSON.parse(await readFile(serverCatalogPath('full.json'), 'utf8')) as DumpRow[]
+          const map = new Map<string, DumpRow>()
+          for (const row of mergeCourseRows(rows)) {
+            if (row.course_id) map.set(row.course_id, row)
+          }
+          rawById = map
+          return map
+        })().finally(() => { rawLoad = null })
+      }
+      await rawLoad
+    }
+    return rawById?.get(courseId) ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Instant course lookup from the prebuilt dump. */
 export async function getCourseFromDump(courseId: string): Promise<Course | null> {
   try {
     const map = await loadFullById()

@@ -7,17 +7,15 @@ export function isSharedSchedulePath(pathname: string | null | undefined): boole
 export interface StateAtLoad {
   /** Classes in the saved cart right after it was read back from localStorage. */
   savedClasses: number
-  /** Whether the first session check found a signed-in student. */
-  signedIn: boolean
 }
 
 /**
  * Someone who has used the schedule before: they had saved classes when the
- * page loaded, or they were signed in. A first-time visitor who adds a class
+ * page loaded. A first-time visitor who adds a class
  * during this visit is still a first-time visitor until the next page load.
  */
 export function isReturningVisitor(state: StateAtLoad): boolean {
-  return state.savedClasses > 0 || state.signedIn
+  return state.savedClasses > 0
 }
 
 /**

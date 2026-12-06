@@ -10,7 +10,6 @@ import { SITE_URL } from '@/lib/site'
  */
 
 vi.mock('@/components/site-header', () => ({ SiteHeader: () => null }))
-vi.mock('@/components/connected-apps', () => ({ ConnectedApps: () => null }))
 vi.mock('@/lib/departments', () => ({ getDepartments: async () => [] }))
 
 const HOME_TITLE = 'Stanford Root — Search every Stanford course and evaluation'
@@ -33,7 +32,6 @@ const pages: [string, () => Promise<MetadataModule>][] = [
   ['/privacy', () => import('@/app/privacy/page')],
   ['/terms', () => import('@/app/terms/page')],
   ['/schedule', () => import('@/app/schedule/layout')],
-  ['/connected-apps', () => import('@/app/connected-apps/page')],
 ]
 
 describe('top-level page share metadata', () => {
@@ -55,10 +53,5 @@ describe('top-level page share metadata', () => {
     expect(twitter.title).toBe(metadata.title)
     expect(twitter.description).toBe(metadata.description)
     expect(twitter.images).toEqual([TWITTER_IMAGE])
-  })
-
-  it('keeps /connected-apps out of the index', async () => {
-    const metadata = await (await import('@/app/connected-apps/page')).generateMetadata({}, parent)
-    expect(metadata.robots).toEqual({ index: false, follow: false })
   })
 })

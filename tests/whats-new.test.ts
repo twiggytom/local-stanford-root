@@ -14,13 +14,12 @@ describe('the what is new card skips only the shared schedule', () => {
 })
 
 describe('the what is new card only counts what the browser held at page load', () => {
-  it('a first-time visitor with an empty cart and no session is not returning', () => {
-    expect(isReturningVisitor({ savedClasses: 0, signedIn: false })).toBe(false)
+  it('a first-time visitor with an empty cart is not returning', () => {
+    expect(isReturningVisitor({ savedClasses: 0 })).toBe(false)
   })
-  it('saved classes at load or a session make a returning student', () => {
-    expect(isReturningVisitor({ savedClasses: 1, signedIn: false })).toBe(true)
-    expect(isReturningVisitor({ savedClasses: 0, signedIn: true })).toBe(true)
-    expect(isReturningVisitor({ savedClasses: 4, signedIn: true })).toBe(true)
+  it('saved classes at load make a returning student', () => {
+    expect(isReturningVisitor({ savedClasses: 1 })).toBe(true)
+    expect(isReturningVisitor({ savedClasses: 4 })).toBe(true)
   })
   it('keeps the first answer when the cart changes later in the visit', async () => {
     // The first-timer bug: the check re-ran on every route change, so adding
@@ -29,7 +28,7 @@ describe('the what is new card only counts what the browser held at page load', 
     let calls = 0
     const returning = onceForPageLoad(async () => {
       calls += 1
-      return isReturningVisitor({ savedClasses: cartSize, signedIn: false })
+      return isReturningVisitor({ savedClasses: cartSize })
     })
     expect(await returning()).toBe(false)
     cartSize = 1 // the visitor adds CS 106A

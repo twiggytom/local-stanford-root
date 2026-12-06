@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getPublicClient, mergeCourseRows, FULL_COURSE_COLUMNS } from '@/lib/supabase-admin'
+import { getRawRowFromDump } from '@/lib/catalog-dump'
 
 const MAX_IDS = 50
 
@@ -23,17 +23,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const supabase = getPublicClient()
-    const { data, error } = await supabase
-      .from('courses')
-      .select(FULL_COURSE_COLUMNS)
-      .in('course_id', ids)
-
-    if (error) throw error
-
-    const merged = mergeCourseRows(data || [])
-    return NextResponse.json(merged, {
-      // Data changes once a day (scrape + redeploy busts the CDN cache)
+    const rows = await Promise.all([...new Set(ids)].map(id => getRawRowFromDump(id)))
+    const found = rows.filter(row => row !== null)
+    return NextResponse.json(found, {
       headers: { 'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=86400' }
     })
   } catch (err: unknown) {

@@ -10,11 +10,9 @@ const CalendarView = dynamic(
 import { Button } from '@/components/ui/button';
 import { ArrowDownUp, Download, Upload } from 'lucide-react';
 import Link from 'next/link';
-import { AccountButton } from '@/components/account-button';
 import { useSearchParams } from 'next/navigation';
 import { useCartStore } from '@/lib/cart-store';
 import { useCourseStore } from '@/lib/store';
-import { useAuthStore } from '@/lib/auth-store';
 import { useEvaluationStore } from '@/lib/evaluation-store';
 import { expectedWeeklyHours, termUnitRange } from '@/lib/schedule-totals';
 import { ShareSchedule, ShareScheduleItem } from '@/components/share-schedule';
@@ -45,7 +43,6 @@ function ScheduleContent() {
   const items = useCartStore(s => s.items)
   const courses = useCourseStore(s => s.courses)
   const hasLoaded = useCourseStore(s => s.hasLoaded)
-  const user = useAuthStore(s => s.user)
   // term -> unit total at the moment the warning was dismissed. Persisted so one X
   // sticks across reloads; a different unit total means the schedule changed, so warn again.
   const [ignoredOverloads, setIgnoredOverloads] = useState<Record<string, number>>({})
@@ -160,8 +157,8 @@ function ScheduleContent() {
   const evaluations = useEvaluationStore(s => s.evaluations)
   useEffect(() => {
     const ids = currentTermCourses.map(c => c.id)
-    if (user && ids.length > 0) fetchBulkEvaluations(ids)
-  }, [currentTermCourses, fetchBulkEvaluations, user])
+    if (ids.length > 0) fetchBulkEvaluations(ids)
+  }, [currentTermCourses, fetchBulkEvaluations])
 
   const EXPECTED_HOURS_CACHE_KEY = 'expected-hours-cache'
   const EXPECTED_HOURS_TTL = 1000 * 60 * 30 // 30 min
@@ -394,8 +391,6 @@ function ScheduleContent() {
               accept=".ics,.ical"
               onChange={handleFileChange}
             />
-
-            <AccountButton />
           </div>
         </div>
       </header>

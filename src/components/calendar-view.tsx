@@ -3,8 +3,6 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { useCourseStore } from '@/lib/store';
 import { useCartStore } from '@/lib/cart-store';
-import { useAuthStore } from '@/lib/auth-store';
-import { promptLoginToSyncOnce } from '@/lib/login-nudge';
 import { track } from '@/lib/analytics';
 import { isMeetingOptional, parseMeetingTimes, timeToMinutes, stripSeconds, scheduledCrossListMember, isScheduledForTerm } from '@/lib/schedule-utils';
 import { cn, unitsLabel, decodeHtmlEntities, getCrossListPrimaryMap } from '@/lib/utils';
@@ -225,7 +223,7 @@ export function CalendarView({ currentTerm, onPrevTerm, onNextTerm, canPrevTerm 
 
   // A class whose final shares its slot with another's gets a hazard sign on its
   // card in the list, on both views, until the student ignores that overlap.
-  // Ignores sync to the account (lib/ignored-clashes), so they hold on every device.
+  // Ignores are saved in this browser (lib/ignored-clashes).
   const ignoredSignatures = useIgnoredClashStore(s => s.byTerm[currentTerm])
   const clashOf = useMemo(() => {
     const ignored = new Set(ignoredSignatures ?? [])
@@ -237,7 +235,7 @@ export function CalendarView({ currentTerm, onPrevTerm, onNextTerm, canPrevTerm 
     return byCourse
   }, [exams, ignoredSignatures])
   const ignoreClash = (clash: ExamClash) => {
-    void ignoreExamClash(useAuthStore.getState().user?.id ?? null, currentTerm, clashSignature([clash]))
+    ignoreExamClash(currentTerm, clashSignature([clash]))
   }
 
   const openFinals = () => {
@@ -406,8 +404,7 @@ export function CalendarView({ currentTerm, onPrevTerm, onNextTerm, canPrevTerm 
                           onClick={() => {
                             if (isAdded) return;
                             addItem(course, currentTerm);
-                            track('course_added_to_schedule', { auth: useAuthStore.getState().user ? 'authed' : 'anonymous', source: 'schedule_search' });
-                            promptLoginToSyncOnce();
+                            track('course_added_to_schedule', { source: 'schedule_search' });
                             setSearchQuery('');
                             setDropdownOpen(false);
                             searchInputRef.current?.blur();

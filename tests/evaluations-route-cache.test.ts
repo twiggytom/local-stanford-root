@@ -1,13 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
-// What the route actually asked Postgres for, per call.
+// What the route actually asked the local evaluation reader for, per call.
 const queried: string[][] = []
-
-vi.mock('@/lib/stanford-auth', () => ({
-  getStanfordUser: () => Promise.resolve({ id: 'u1', email: 'a@stanford.edu' }),
-}))
-vi.mock('@/lib/dev-flags', () => ({ isDevEvalsUnlocked: () => false }))
-vi.mock('@/lib/rate-limit', () => ({ rateLimit: () => true }))
 
 // One row per course, so a course's presence in the response is unambiguous.
 const ROWS: Record<string, { course_id: string; term: string; instructor: string }> = {
@@ -16,24 +10,15 @@ const ROWS: Record<string, { course_id: string; term: string; instructor: string
   CS107: { course_id: 'CS107', term: 'Spring 2026', instructor: 'Troccoli, Nick' },
 }
 
-vi.mock('@/lib/supabase-admin', () => ({
-  getServiceClient: () => ({
-    from: () => ({
-      select: () => ({
-        in: (_col: string, ids: string[]) => {
-          queried.push([...ids])
-          return Promise.resolve({ data: ids.map(id => ROWS[id]).filter(Boolean), error: null })
-        },
-      }),
-    }),
-  }),
+vi.mock('@/lib/local-data', () => ({
+  readEvaluationRows: (ids: string[]) => {
+    queried.push([...ids])
+    return Promise.resolve(ids.map(id => ROWS[id]).filter(Boolean))
+  },
 }))
 
 const { POST } = await import('@/app/api/evaluations/route')
 const { clearEvaluationCache } = await import('@/lib/evaluation-cache')
-const { setSharedCacheForTests } = await import('@/lib/shared-evaluation-cache')
-// These tests are about the per-instance cache; the shared one has its own file.
-setSharedCacheForTests(null)
 
 const post = async (courseIds: string[]) => {
   const res = await POST(new Request('http://localhost/api/evaluations', {
@@ -49,14 +34,14 @@ beforeEach(() => {
 })
 
 describe('/api/evaluations caching', () => {
-  it('reads Postgres on the first request and not on the second', () => {
+  it('reads the files on the first request and not on the second', () => {
     return post(['CS106B']).then(async first => {
       expect(first.CS106B.map(e => e.term)).toEqual(['Autumn 2025'])
       expect(queried).toEqual([['CS106B']])
 
       const second = await post(['CS106B'])
       expect(second.CS106B.map(e => e.term)).toEqual(['Autumn 2025'])
-      // The whole point: 556KB not read a second time.
+      // The whole point: the same course is not read a second time.
       expect(queried).toEqual([['CS106B']])
     })
   })

@@ -7,7 +7,7 @@ import { getCanonicalCourseIdsFromDump } from '@/lib/catalog-dump'
 // Rebuild the sitemap at most once a day rather than per request.
 export const revalidate = 86400
 
-/** Prefer the prebuilt light dump so builds don't hang on a sick Supabase. */
+/** Read from the committed light dump. */
 async function getCatalog(): Promise<{ ids: string[]; subjects: string[] }> {
   try {
     const raw = await readFile(serverCatalogPath('light.json'), 'utf8')
@@ -41,7 +41,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/departments`, lastModified: now, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${SITE_URL}/schedule`, lastModified: now, changeFrequency: 'monthly', priority: 0.4 },
     { url: `${SITE_URL}/about`, lastModified: now, changeFrequency: 'yearly', priority: 0.3 },
-    { url: `${SITE_URL}/connect`, lastModified: now, changeFrequency: 'yearly', priority: 0.3 },
     { url: `${SITE_URL}/privacy`, lastModified: now, changeFrequency: 'yearly', priority: 0.2 },
     { url: `${SITE_URL}/terms`, lastModified: now, changeFrequency: 'yearly', priority: 0.2 },
   ]

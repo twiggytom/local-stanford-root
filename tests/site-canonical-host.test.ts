@@ -16,12 +16,10 @@ vi.mock('next/font/google', () => ({
 }))
 vi.mock('nuqs/adapters/next/app', () => ({ NuqsAdapter: () => null }))
 vi.mock('@/components/theme-provider', () => ({ ThemeProvider: () => null }))
-vi.mock('@/components/auth-provider', () => ({ AuthProvider: () => null }))
-vi.mock('@/components/analytics-provider', () => ({ AnalyticsProvider: () => null }))
+vi.mock('@/components/local-cart-hydrator', () => ({ LocalCartHydrator: () => null }))
 vi.mock('@/components/deferred-shell', () => ({ DeferredShell: () => null }))
 vi.mock('@/components/nav-progress', () => ({ NavProgress: () => null }))
 vi.mock('@/components/themed-toaster', () => ({ ThemedToaster: () => null }))
-vi.mock('@/app/HumanBehaviorInit', () => ({ HumanBehaviorInit: () => null }))
 vi.mock('@/app/globals.css', () => ({}))
 
 beforeEach(() => {

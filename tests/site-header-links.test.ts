@@ -14,13 +14,8 @@ vi.mock('next/navigation', () => ({
   usePathname: () => currentPath,
   useSearchParams: () => new URLSearchParams(),
 }))
-vi.mock('@/lib/auth-store', () => ({
-  useAuthStore: (select: (s: unknown) => unknown) =>
-    select({ user: null, isLoading: false, signOut: () => {} }),
-}))
 vi.mock('@/components/search-bar', () => ({ SearchBar: () => null }))
 vi.mock('@/components/mobile-filter-menu', () => ({ MobileFilterMenu: () => null }))
-vi.mock('@/components/stanford-login-button', () => ({ StanfordLoginButton: () => null }))
 vi.mock('@/components/theme-toggle', () => ({ ThemeToggle: () => 'THEME_TOGGLE' }))
 
 const { SiteHeader } = await import('@/components/site-header')

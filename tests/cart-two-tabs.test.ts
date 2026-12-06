@@ -2,16 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Course } from '@/types/course'
 
 /**
- * Two tabs, signed out, editing the same schedule. Each tab is its own copy of
+ * Two tabs editing the same schedule. Each tab is its own copy of
  * the cart store over one shared localStorage, and a write in one tab fires a
  * `storage` event in the other, as browsers do (never in the writing tab).
  *
  * The failure this pins down: tab 1 adds MATH 51, tab 2 adds PSYCH 1, back in
  * tab 1 adding CS 103 wrote tab 1's older copy over storage and PSYCH 1 was gone.
  */
-
-const auth = { user: null as { id: string } | null, isLoading: false }
-vi.mock('@/lib/auth-store', () => ({ useAuthStore: { getState: () => auth } }))
 
 const A = 'Autumn 2026'
 const W = 'Winter 2027'
@@ -76,11 +73,9 @@ const savedIds = () => saved().items.map(i => i.id).sort()
 beforeEach(() => {
   backing = new Map()
   tabs = []
-  auth.user = null
-  auth.isLoading = false
 })
 
-describe('signed-out schedule in two tabs', () => {
+describe('schedule in two tabs', () => {
   it('keeps the class the other tab added', async () => {
     const one = await openTab()
     const two = await openTab()
@@ -137,29 +132,5 @@ describe('signed-out schedule in two tabs', () => {
     expect(state.items.map(i => i.id).sort()).toEqual(['CS229', 'MATH51'])
     expect(state.plans[W].parked.A.map(i => i.id)).toEqual(['MATH51'])
     expect(two.cart.getState().plans).toEqual(one.cart.getState().plans)
-  })
-
-  it('leaves a signed-in tab to the saved row', async () => {
-    // Signing out in one tab empties its cart before Supabase tells the others.
-    // A signed-in tab adopting that would push an empty schedule over the row.
-    const one = await openTab()
-    const two = await openTab()
-    one.cart.getState().addItem(course('MATH51'), A)
-    await settle()
-    expect(two.cart.getState().items.map(i => i.id)).toEqual(['MATH51'])
-
-    auth.user = { id: 'u1' }
-    one.cart.getState().clearCart()
-    await settle()
-    expect(two.cart.getState().items.map(i => i.id)).toEqual(['MATH51'])
-  })
-
-  it('waits while sign-in is still being checked', async () => {
-    const one = await openTab()
-    const two = await openTab()
-    auth.isLoading = true
-    one.cart.getState().addItem(course('MATH51'), A)
-    await settle()
-    expect(two.cart.getState().items).toEqual([])
   })
 })

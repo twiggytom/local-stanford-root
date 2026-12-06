@@ -6,12 +6,9 @@ import { useCourseStore } from '@/lib/store';
 import { ExternalLink, MapPin, Clock, Check, FileText, Calendar, ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useCartStore } from '@/lib/cart-store';
-import { useAuthStore } from '@/lib/auth-store';
-import { promptLoginToSyncOnce } from '@/lib/login-nudge';
 import { track } from '@/lib/analytics';
 import { Section } from '@/types/course';
 import { cn, parseUnitsOptions, formatLevel, abbreviateGer, unitsLabel, compareCourseCodes, formatComponent, isAllowedGer, decodeHtmlEntities, getCrossListGroupIds, aggregateCrossListedSectionEnrollment, crossListedSectionPeers, resolveCrossListRating } from '@/lib/utils';
-import { isDevEvalsUnlocked } from '@/lib/dev-flags';
 import { InstructorList } from './instructor-list';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CourseEvaluations } from './course-evaluations';
@@ -42,8 +39,6 @@ export function CourseDetailContent({ course }: CourseDetailContentProps) {
     const courses = useCourseStore(s => s.courses);
     const hasLoadedCatalog = useCourseStore(s => s.hasLoaded);
     const fetchBulkEvaluations = useEvaluationStore(s => s.fetchBulkEvaluations);
-    const user = useAuthStore(s => s.user);
-    const canViewEvals = Boolean(user) || isDevEvalsUnlocked();
 
     const crossListIds = useMemo(() => getCrossListGroupIds(course.id, courses), [course.id, courses]);
 
@@ -74,8 +69,8 @@ export function CourseDetailContent({ course }: CourseDetailContentProps) {
     // Warms the eval cache while the user reads the overview, so opening the
     // Charts or Comments tab (which mounts CourseEvaluations) is instant.
     useEffect(() => {
-        if (canViewEvals && crossListIds.length > 0) fetchBulkEvaluations(crossListIds);
-    }, [crossListIds, fetchBulkEvaluations, canViewEvals]);
+        if (crossListIds.length > 0) fetchBulkEvaluations(crossListIds);
+    }, [crossListIds, fetchBulkEvaluations]);
 
     // Subscribe to only this course's cart entries so unrelated cart changes don't
     // re-render the page. A repeatable course can have one per quarter.
@@ -328,8 +323,7 @@ export function CourseDetailContent({ course }: CourseDetailContentProps) {
             const hasVariable = sectionOpts.length > 1 || courseOpts.length > 1;
             const unitsToUse = selectedUnitsOverride !== undefined ? selectedUnitsOverride : selectedUnits;
             addItem(course, activeTerm, sectionId, hasVariable ? unitsToUse : undefined);
-            track('course_added_to_schedule', { auth: user ? 'authed' : 'anonymous', source: 'detail' });
-            promptLoginToSyncOnce();
+            track('course_added_to_schedule', { source: 'detail' });
         }
     };
 

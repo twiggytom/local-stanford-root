@@ -8,7 +8,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCartStore, type CartItem } from '@/lib/cart-store';
 import { useCourseStore } from '@/lib/store';
-import { useAuthStore } from '@/lib/auth-store';
 import { useEvaluationStore } from '@/lib/evaluation-store';
 import { track } from '@/lib/analytics';
 import { expectedWeeklyHours, formatUnitRange, formatWeeklyHours, termUnitRange } from '@/lib/schedule-totals';
@@ -161,7 +160,6 @@ export function PlanStats({ term, activeCourses, activeHours, overUnits }: {
   const onSwitch = useSwitchPlan(term)
   const canSwitch = useCanSwitchPlans()
   const courses = useCourseStore(s => s.courses)
-  const user = useAuthStore(s => s.user)
   const fetchBulkEvaluations = useEvaluationStore(s => s.fetchBulkEvaluations)
   const getEvaluations = useEvaluationStore(s => s.getEvaluations)
   const loadingCourses = useEvaluationStore(s => s.loadingCourses)
@@ -187,8 +185,8 @@ export function PlanStats({ term, activeCourses, activeHours, overUnits }: {
     const { enrichedCourseIds, fetchCourseDetails } = useCourseStore.getState()
     const missing = parkedIds.filter(id => !enrichedCourseIds.has(id))
     if (missing.length > 0) fetchCourseDetails(missing)
-    if (user) fetchBulkEvaluations(parkedIds)
-  }, [parkedIds, user, fetchBulkEvaluations])
+    fetchBulkEvaluations(parkedIds)
+  }, [parkedIds, fetchBulkEvaluations])
 
   const columns = useMemo<StatsColumn[]>(() => plans.map(({ label, courses: planCourses }) => {
     const isActive = label === active

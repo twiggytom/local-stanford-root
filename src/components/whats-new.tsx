@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import Link from 'next/link';
 import { X } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import {
@@ -14,19 +13,17 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useCartStore } from '@/lib/cart-store';
-import { useAuthStore } from '@/lib/auth-store';
 import { cartHydrated } from '@/lib/cart-hydration';
 import { track } from '@/lib/analytics';
 import { isReturningVisitor, isSharedSchedulePath, onceForPageLoad } from '@/lib/whats-new';
 import { readSeen, useWhatsNewStore } from '@/lib/whats-new-store';
 
 /**
- * A one-time carousel announcing the November 2026 schedule features and the
- * Stanford Root MCP (its last slide links to /connect).
+ * A one-time carousel announcing the November 2026 schedule features.
  *
  * Opens by itself once per browser, and only for people who have used the
- * schedule before (a saved class in this browser when the page loaded, or
- * signed in). A first-time visitor, including one who adds a class during this
+ * schedule before (a saved class in this browser when the page loaded).
+ * A first-time visitor, including one who adds a class during this
  * visit, has nothing to compare against, so it would only be in their way.
  * Anyone can open it from the header's New button, which has a dot until the
  * card has been opened (lib/whats-new-store).
@@ -57,41 +54,17 @@ const SLIDES = [
     imageDark: '/whats-new/share-dark.png',
     alt: 'A shared schedule opened from a link',
   },
-  {
-    title: 'Stanford Root in Claude',
-    body: "MCP lets AI assistants like Claude and Codex use other apps. Connect Stanford Root and ask things like \"find me a 1 or 2 unit class people enjoy\": it searches courses, reads evaluations and adds classes to your Stanford Root schedule.",
-    image: '/whats-new/mcp.png',
-    imageDark: '/whats-new/mcp-dark.png',
-    alt: 'Example questions to ask Stanford Root from Claude',
-  },
 ] as const;
-
-/** Longest wait for the first session check before treating the visitor as signed out. */
-const AUTH_WAIT_MS = 5000;
-
-function firstSessionCheck(): Promise<boolean> {
-  return new Promise(resolve => {
-    const done = () => {
-      unsubscribe();
-      clearTimeout(timer);
-      resolve(useAuthStore.getState().user !== null);
-    };
-    const timer = setTimeout(done, AUTH_WAIT_MS);
-    const unsubscribe = useAuthStore.subscribe(s => { if (!s.isLoading) done(); });
-    if (!useAuthStore.getState().isLoading) done();
-  });
-}
 
 /**
  * Whether this page load belongs to a returning student, decided once from
- * the cart as it was read back from storage and the first session check.
+ * the cart as it was read back from storage.
  * Adding a first class later in the visit must not make the card appear.
  */
 const returningAtLoad = onceForPageLoad(async () => {
   await cartHydrated;
   const savedClasses = useCartStore.getState().items.length;
-  const signedIn = await firstSessionCheck();
-  return isReturningVisitor({ savedClasses, signedIn });
+  return isReturningVisitor({ savedClasses });
 });
 
 // Take the cart snapshot as soon as this module loads, which is during the
@@ -226,12 +199,7 @@ export function WhatsNew() {
               <Button variant="ghost" className={last ? 'max-xs:hidden' : undefined} onClick={() => go(index - 1)}>Back</Button>
             )}
             {last ? (
-              <>
-                <Button asChild onClick={() => { track('whats_new_clicked', { target: 'connect' }); close(); }}>
-                  <Link href="/connect">Set it up</Link>
-                </Button>
-                <Button variant="outline" onClick={close}>Done</Button>
-              </>
+              <Button onClick={close}>Done</Button>
             ) : (
               <Button onClick={() => go(index + 1)}>Next</Button>
             )}

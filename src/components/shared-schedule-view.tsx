@@ -6,10 +6,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Logo } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { AccountButton } from '@/components/account-button';
 import { useEnsureCatalog } from '@/hooks/use-catalog';
 import { useCourseStore } from '@/lib/store';
-import { useAuthStore } from '@/lib/auth-store';
 import { useEvaluationStore } from '@/lib/evaluation-store';
 import { missingSections, readShareLink, shareLinkNotice } from '@/lib/share-link';
 import { expectedWeeklyHours, formatUnitRange, formatWeeklyHours, termUnitRange } from '@/lib/schedule-totals';
@@ -28,7 +26,6 @@ export function SharedScheduleView() {
   const shared = useMemo(() => readShareLink(params), [params])
   const courses = useCourseStore(s => s.courses)
   const hasLoaded = useCourseStore(s => s.hasLoaded)
-  const user = useAuthStore(s => s.user)
 
   const items = useMemo<CartItem[]>(() => {
     if (!shared) return []
@@ -58,8 +55,8 @@ export function SharedScheduleView() {
   const loadingCourses = useEvaluationStore(s => s.loadingCourses)
   const evaluations = useEvaluationStore(s => s.evaluations)
   useEffect(() => {
-    if (user && items.length > 0) fetchBulkEvaluations(items.map(i => i.id))
-  }, [user, items, fetchBulkEvaluations])
+    if (items.length > 0) fetchBulkEvaluations(items.map(i => i.id))
+  }, [items, fetchBulkEvaluations])
 
   const units = useMemo(() => (shared ? termUnitRange(items, shared.term) : { min: 0, max: 0 }), [items, shared])
   const hours = useMemo(
@@ -88,7 +85,6 @@ export function SharedScheduleView() {
           </Link>
           <div className="flex items-center gap-3 ml-auto">
             <ThemeToggle />
-            <AccountButton />
           </div>
         </div>
       </header>

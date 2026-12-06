@@ -1,8 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getServiceClient } from '@/lib/supabase-admin'
-import { rateLimit } from '@/lib/rate-limit'
-import { isDevEvalsUnlocked } from '@/lib/dev-flags'
-import { getStanfordUser } from '@/lib/stanford-auth'
+import { readClassYearRows } from '@/lib/local-data'
 import type { ClassYearBreakdown } from '@/types/course'
 
 const MAX_COURSE_IDS = 50
@@ -10,20 +7,8 @@ const MAX_COURSE_ID_LENGTH = 64
 
 /**
  * POST /api/class-years — bulk fetch Carta class-level breakdowns. Body: { courseIds: string[] }
- *
- * Gated exactly like /api/evaluations: the source (Carta) is behind SUNet, so this
- * mirror stays behind the same login rather than becoming the one page that leaks it.
  */
 export async function POST(request: Request) {
-  const user = await getStanfordUser()
-  if (!user && !isDevEvalsUnlocked()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  if (user && !rateLimit(`classyears:${user.id}`, 60, 60 * 1000)) {
-    return NextResponse.json({ error: 'Too many requests. Please try again later.' }, { status: 429 })
-  }
-
   let body: unknown
   try {
     body = await request.json()
@@ -47,25 +32,19 @@ export async function POST(request: Request) {
       return NextResponse.json({}, { headers: { 'Cache-Control': 'private, no-store' } })
     }
 
-    const supabase = getServiceClient()
-    const { data, error } = await supabase
-      .from('course_class_years')
-      .select('course_id, levels, total')
-      .in('course_id', ids)
-
-    if (error) throw error
+    const data = await readClassYearRows(ids)
 
     const byCourse: Record<string, ClassYearBreakdown | null> = {}
     // Every requested id gets a key, so the client can tell "no data" from "not asked"
     // and stop re-requesting a course Carta has nothing for.
     for (const id of ids) byCourse[id] = null
-    for (const row of (data || []) as { course_id: string, levels: Record<string, number>, total: number }[]) {
+    for (const row of data) {
       if (!row.course_id) continue
       byCourse[row.course_id] = { levels: row.levels || {}, total: row.total || 0 }
     }
 
     return NextResponse.json(byCourse, {
-      // Stanford-only data — keep out of shared/CDN caches.
+      // Private data: keep out of shared/CDN caches.
       headers: { 'Cache-Control': 'private, no-store' }
     })
   } catch (err) {

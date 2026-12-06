@@ -431,18 +431,8 @@ const stopWatchingCatalog = useCourseStore.subscribe(state => {
  * its next change: add MATH 51 here, PSYCH 1 in a second tab, then CS 103 here,
  * and PSYCH 1 was gone. Reading the other tab's write as it lands, the way a
  * reload would, means this tab's next write starts from it.
- *
- * Signed out only. A signed-in tab gets the other tab's edits from the saved
- * row (it pulls on focus), and reading local storage there would be unsafe:
- * signing out in one tab empties the cart before Supabase tells the other tabs,
- * and a signed-in tab adopting that empty cart would push it over the saved
- * schedule. The same holds while this tab is still checking who is signed in.
  */
 export async function adoptOtherTabWrite(): Promise<void> {
-  // Imported here, not at the top: auth-store imports this module.
-  const { useAuthStore } = await import('@/lib/auth-store')
-  const auth = useAuthStore.getState()
-  if (auth.user || auth.isLoading) return
   await useCartStore.persist.rehydrate()
   reattachOnEnrichment()
 }

@@ -3,15 +3,13 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Loader2, MessageSquare } from 'lucide-react'
-import { useAuthStore } from '@/lib/auth-store'
 import { useCourseStore } from '@/lib/store'
-import { isDevEvalsUnlocked } from '@/lib/dev-flags'
 import { cn, decodeHtmlEntities, getCrossListPrimaryMap, normalizeCourseId, resolveToCanonicalPrimary } from '@/lib/utils'
 import { compareTerms } from '@/lib/terms'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   aggregateMetrics, barFill, CATEGORY_LABELS, categorizeQuestion, CommentsPanel,
-  EvaluationOverview, EvalLoginGate, RATING_CATEGORIES, ScoreBadge,
+  EvaluationOverview, RATING_CATEGORIES, ScoreBadge,
   type CommentEntry, type QuestionCategory,
 } from '@/components/course-evaluations'
 import type { InstructorEvaluation } from '@/app/api/instructors/[slug]/route'
@@ -45,12 +43,11 @@ function splitCourseId(id: string): { subject: string; code: string } {
   return { subject: match?.[1] ?? id, code: match?.[2] ?? '' }
 }
 
-function useInstructorEvaluations(slug: string, enabled: boolean) {
+function useInstructorEvaluations(slug: string) {
   const [evaluations, setEvaluations] = useState<InstructorEvaluation[] | null>(null)
   const [hasError, setHasError] = useState(false)
 
   useEffect(() => {
-    if (!enabled) return
     let cancelled = false
     setHasError(false)
     fetch(`/api/instructors/${encodeURIComponent(slug)}`)
@@ -58,16 +55,13 @@ function useInstructorEvaluations(slug: string, enabled: boolean) {
       .then(data => { if (!cancelled) setEvaluations(data.evaluations ?? []) })
       .catch(() => { if (!cancelled) { setEvaluations([]); setHasError(true) } })
     return () => { cancelled = true }
-  }, [slug, enabled])
+  }, [slug])
 
   return { evaluations, hasError }
 }
 
 export function InstructorDetailContent({ slug, name, upcoming }: InstructorDetailContentProps) {
     useEnsureCatalog();
-  const user = useAuthStore(s => s.user)
-  const authLoading = useAuthStore(s => s.isLoading)
-  const canViewEvals = Boolean(user) || isDevEvalsUnlocked()
   const courses = useCourseStore(s => s.courses)
 
   /**
@@ -86,7 +80,7 @@ export function InstructorDetailContent({ slug, name, upcoming }: InstructorDeta
 
   const [activeTermFilter, setActiveTermFilter] = useState('all')
 
-  const { evaluations, hasError } = useInstructorEvaluations(slug, canViewEvals)
+  const { evaluations, hasError } = useInstructorEvaluations(slug)
 
   const terms = useMemo(() => {
     const unique = [...new Set((evaluations ?? []).map(e => e.term).filter(Boolean))]
@@ -200,7 +194,7 @@ export function InstructorDetailContent({ slug, name, upcoming }: InstructorDeta
     return [...set].sort()
   }, [upcoming, courseStats])
 
-  const isLoading = canViewEvals && evaluations === null
+  const isLoading = evaluations === null
 
   return (
     <div className="container max-w-[95rem] mx-auto p-4 md:px-8 md:pt-4 md:pb-10 space-y-4">
@@ -241,30 +235,26 @@ export function InstructorDetailContent({ slug, name, upcoming }: InstructorDeta
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-6 items-start">
         <div className="space-y-4 pl-3 md:pl-4">
-          {!canViewEvals && !authLoading && (
-            <EvalLoginGate title={`${name}'s reviews are Stanford-only`} />
-          )}
-
-          {(isLoading || (authLoading && !canViewEvals)) && (
+          {isLoading && (
             <div className="flex items-center justify-center py-12 text-muted-foreground gap-2">
               <Loader2 size={18} className="animate-spin" />
               <span className="text-sm">Loading evaluations...</span>
             </div>
           )}
 
-          {canViewEvals && evaluations !== null && hasError && (
+          {evaluations !== null && hasError && (
             <div className="text-center py-8 text-muted-foreground text-sm">
               Could not load evaluation data.
             </div>
           )}
 
-          {canViewEvals && evaluations !== null && !hasError && evaluations.length === 0 && (
+          {evaluations !== null && !hasError && evaluations.length === 0 && (
             <div className="text-center py-8 text-muted-foreground text-sm">
               No evaluations on record for {name}. Our records only go back to <strong>Fall 2021</strong>.
             </div>
           )}
 
-          {canViewEvals && evaluations !== null && evaluations.length > 0 && (
+          {evaluations !== null && evaluations.length > 0 && (
             <>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {RATING_CATEGORIES.map(cat => {

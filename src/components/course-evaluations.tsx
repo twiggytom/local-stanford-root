@@ -3,16 +3,13 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import { useEvaluationStore } from '@/lib/evaluation-store'
-import { useAuthStore } from '@/lib/auth-store'
 import { track } from '@/lib/analytics'
-import { StanfordLoginButton } from '@/components/stanford-login-button'
 import {
   Loader2, ChevronDown, ChevronUp, MessageSquare,
-  ExternalLink, Clock, Search, X, Lock, Users
+  ExternalLink, Clock, Search, X, Users
 } from 'lucide-react'
 import { cn, decodeHtmlEntities } from '@/lib/utils'
 import { formatInstructorName, instructorSlug } from '@/lib/instructors'
-import { isDevEvalsUnlocked } from '@/lib/dev-flags'
 import { compareTerms } from '@/lib/terms'
 import { splitLinkSegments } from '@/lib/linkify'
 import { CLASS_YEAR_BUCKETS, optionStats } from '@/lib/class-years'
@@ -1010,28 +1007,6 @@ function ScoreRow({ label, score, percentile, rankScope, valueLabel, questions, 
 }
 
 
-/** Shared sign-in prompt for the Stanford-only evaluation data. */
-export function EvalLoginGate({ title = 'Course reviews are Stanford-only' }: { title?: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center text-center py-10 px-6 gap-3 border border-border/50 rounded-xl bg-secondary/10">
-      <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-        <Lock size={18} className="text-primary" />
-      </div>
-      <div className="space-y-1">
-        <p className="text-sm font-semibold text-foreground">{title}</p>
-        <p className="text-xs text-muted-foreground max-w-[260px]">
-          Log in with your Stanford account to view student evaluations, ratings, and comments.
-        </p>
-      </div>
-      <StanfordLoginButton
-        source="eval_gate"
-        signingInLabel="Redirecting to Stanford…"
-        className="mt-1 inline-flex items-center justify-center rounded-full bg-foreground text-background px-5 py-2 text-sm font-semibold transition-all hover:scale-[1.02] active:scale-[0.98] gap-2 h-auto"
-      />
-    </div>
-  )
-}
-
 // --- Main Component ---
 
 type EvalTab = 'overview' | 'instructors' | 'comments'
@@ -1074,9 +1049,6 @@ export function CourseEvaluations({ courseIds, subject, code, forcedTab, isNew, 
   const loadingCourses = useEvaluationStore(state => state.loadingCourses)
   const errorCourses = useEvaluationStore(state => state.errorCourses)
   const evaluationsById = useEvaluationStore(state => state.evaluations)
-  const user = useAuthStore(state => state.user)
-  const authLoading = useAuthStore(state => state.isLoading)
-  const canViewEvals = Boolean(user) || isDevEvalsUnlocked()
   // Controlled when the parent supplies a filter; self-managed otherwise.
   const [ownTermFilter, setOwnTermFilter] = useState<string>('all')
   const activeTermFilter = termFilter ?? ownTermFilter
@@ -1103,20 +1075,17 @@ export function CourseEvaluations({ courseIds, subject, code, forcedTab, isNew, 
 
   const courseIdsKey = courseIds.join(',')
   useEffect(() => {
-    if (canViewEvals && courseIds.length > 0) {
+    if (courseIds.length > 0) {
       fetchBulkEvaluations(courseIds)
       fetchBulkClassYears(courseIds)
     }
-  }, [courseIdsKey, fetchBulkEvaluations, fetchBulkClassYears, canViewEvals])
+  }, [courseIdsKey, fetchBulkEvaluations, fetchBulkClassYears])
 
   const classYears = useMemo(
     () => getMergedClassYears(courseIds),
     [getMergedClassYears, courseIds, classYearsById]
   )
 
-  useEffect(() => {
-    if (!authLoading && !canViewEvals) track('eval_gate_viewed', { subject, code })
-  }, [authLoading, canViewEvals, subject, code])
 
   // Unique terms (newest first)
   const evalTerms = useMemo(() => {
@@ -1161,19 +1130,6 @@ export function CourseEvaluations({ courseIds, subject, code, forcedTab, isNew, 
       setActiveTab('overview')
     }
   }, [activeTab])
-
-  // Gated: course evaluations are Stanford-login-only (dev bypass via NEXT_PUBLIC_DEV_UNLOCK_EVALS)
-  if (!canViewEvals) {
-    if (authLoading) {
-      return (
-        <div className="flex items-center justify-center py-12 text-muted-foreground gap-2">
-          <Loader2 size={18} className="animate-spin" />
-          <span className="text-sm">Loading evaluations...</span>
-        </div>
-      )
-    }
-    return <EvalLoginGate />
-  }
 
   // Loading
   if (isLoading) {
