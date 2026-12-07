@@ -1,6 +1,9 @@
 /**
  * Scrape section data from Stanford Navigator (PeopleSoft, one public class
- * record per class) and update Supabase.
+ * record per class). `npm run refresh` (scripts/local-refresh.mjs) runs it with
+ * --out and builds the local dumps from that file. --out, --prior-years,
+ * --compare-sources and --dry-run need no env vars; the Supabase write path is
+ * legacy and needs NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY.
  *
  * Navigator replaced ExploreCourses as the source on 2026-08-25: it is the same
  * PeopleSoft data Axess enrols from, and it carries meeting days, times, dates,
@@ -1061,10 +1064,31 @@ async function listBrowseSubjects(academicYear) {
     return Array.from(new Set([...departments, ...ORPHAN_SUBJECTS])).sort()
 }
 
-async function main() {
+/** Adds the repeatable courses this run found to repeatable-courses.json (add-only). */
+function recordRepeatable(repeatable, incomingIds) {
+    if (!repeatable.size) return
+    const recorded = JSON.parse(readFileSync(REPEATABLE_PATH, 'utf8'))
+    const next = addRepeatable(recorded, repeatable, incomingIds)
+    writeFileSync(REPEATABLE_PATH, `${JSON.stringify(next, null, 2)}\n`)
+    console.log(`${next.length - recorded.length} newly repeatable courses recorded; ${next.length} in all.`)
+}
+
+/** The Supabase client, made only on the paths that write to the table. */
+let supabaseClient = null
+function getSupabase() {
+    if (supabaseClient) return supabaseClient
     if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-        console.error('Missing env vars. Run with: node --env-file=.env.local scripts/scrape-sections.mjs')
+        console.error('Missing env vars for a database write. Use --out FILE (or npm run refresh) to scrape to a file instead.')
         process.exit(1)
+    }
+    supabaseClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } })
+    return supabaseClient
+}
+
+async function main() {
+    if (process.argv.includes('--help')) {
+        console.log('Usage: node scripts/scrape-sections.mjs [--out FILE] [--with-explorecourses] [--prior-years] [--academic-year YYYYYYYY] ... (see the header of this file)')
+        return
     }
 
     // Check fast-xml-parser is available
@@ -1074,7 +1098,6 @@ async function main() {
     }
 
     const opts = parseArgs()
-    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } })
 
     if (opts.course) {
         const normalized = opts.course.replace(/\s+/g, '')
@@ -1087,7 +1110,7 @@ async function main() {
         canonicalizeCourse(course, { termKey: termSortKey })
         console.log(JSON.stringify(course, null, opts.dryRun ? 2 : 0))
         if (!opts.dryRun) {
-            await upsertCatalog(supabase, [course])
+            await upsertCatalog(getSupabase(), [course])
         }
         return
     }
@@ -1133,11 +1156,13 @@ async function main() {
     for (const course of courses) canonicalizeCourse(course, { termKey: termSortKey })
 
     if (opts.out) {
+        if (!opts.dryRun) recordRepeatable(repeatable, new Set(courses.map(course => course.course_id)))
         writeFileSync(opts.out, JSON.stringify(courses))
         console.log(`Wrote ${courses.length} courses to ${opts.out}; no database writes made.`)
         return
     }
 
+    const supabase = getSupabase()
     console.log('Loading current Supabase course IDs...')
     const existingRows = await loadCourses(supabase)
     const existingById = new Map(existingRows.map(row => [row.course_id, row]))
@@ -1181,12 +1206,7 @@ async function main() {
     // Written only after the table matches it, so a dump built from this file
     // never shows rows the table does not hold.
     if (opts.saveRows) writeFileSync(opts.saveRows, JSON.stringify(courses))
-    if (repeatable.size) {
-        const recorded = JSON.parse(readFileSync(REPEATABLE_PATH, 'utf8'))
-        const next = addRepeatable(recorded, repeatable, incomingIds)
-        writeFileSync(REPEATABLE_PATH, `${JSON.stringify(next, null, 2)}\n`)
-        console.log(`${next.length - recorded.length} newly repeatable courses recorded; ${next.length} in all.`)
-    }
+    recordRepeatable(repeatable, incomingIds)
     console.log(`Done. ${courses.length} courses scraped, ${rowsToUpsert.length} written; cleared ${staleToClear.length} stale schedules.`)
 }
 

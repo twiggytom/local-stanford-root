@@ -12,8 +12,9 @@
  * there is served as a static asset, which published the whole catalog at
  * /catalog/full.json. instructors.json stays public because the browser fetches
  * it directly. See src/lib/catalog-paths.ts.
- * The files are committed, so refresh-courses.yml re-runs this and commits the
- * result.
+ * The files are committed. In this local fork, `npm run refresh`
+ * (scripts/local-refresh.mjs) rebuilds them with buildDumpFromRows below and no
+ * database; main() here is the legacy Supabase path.
  *
  * One sequential keyset pass fetches every row with sections (~22s for the
  * whole catalog) and light rows are derived from it. Concurrency is
@@ -365,13 +366,15 @@ function extractCrossListedIds(title) {
  * low-enrollment sections) never collect evaluations, but anything that DID
  * collect one in the window was clearly taught and is not new.
  */
-function markNewCourses(evaluations, rows, catalog) {
+function markNewCourses(evaluations, rows, catalog, knownExisting = new Set()) {
   const prior = readPriorOfferings()
   if (!prior) {
     console.warn(`  ⚠ ${PRIOR_OFFERINGS_PATH} missing or short of ${MIN_PRIOR_YEARS} years — no isNew flags. Run: scrape-sections.mjs --prior-years`)
     return
   }
-  const taught = recentlyTaught(evaluations, prior.earliestYearStart)
+  // knownExisting stands in for evaluation history the caller has no table for:
+  // the local refresh passes the courses the last dump already judged not new.
+  const taught = new Set([...recentlyTaught(evaluations, prior.earliestYearStart), ...knownExisting])
 
   // Titles declare siblings pairwise and inconsistently, so reading only this row's
   // title misses a class whose OTHER codes name it: MATSCI 402A's own title says nothing
@@ -446,25 +449,72 @@ const JSONB_COLUMNS = new Set(['sections'])
  * its schedule cleared, so it carries no sections, and is kept only for its
  * title and cross-listings.
  */
-export function rowsFromScrape(scraped, tableRows) {
+export function rowsFromScrape(scraped, tableRows, { allowNew = false } = {}) {
   const scrapedById = new Map(scraped.map((row) => [row.course_id, row]))
   const columns = FULL_COLUMNS.split(',').map((column) => column.trim())
   const seen = new Set()
+  const merge = (tableRow, fresh) => Object.fromEntries(columns.map((column) => {
+    if (!SCRAPED_FIELDS.includes(column)) return [column, tableRow[column] ?? null]
+    const value = fresh[column] ?? null
+    return [column, JSONB_COLUMNS.has(column) ? jsonbKeyOrder(value) : value]
+  }))
   const rows = tableRows.map((tableRow) => {
     const fresh = scrapedById.get(tableRow.course_id)
     if (!fresh) return { ...tableRow, sections: [], terms: [] }
     seen.add(tableRow.course_id)
-    return Object.fromEntries(columns.map((column) => {
-      if (!SCRAPED_FIELDS.includes(column)) return [column, tableRow[column] ?? null]
-      const value = fresh[column] ?? null
-      return [column, JSONB_COLUMNS.has(column) ? jsonbKeyOrder(value) : value]
-    }))
+    return merge(tableRow, fresh)
   })
-  const missing = scraped.filter((row) => !seen.has(row.course_id)).map((row) => row.course_id)
-  if (missing.length) {
-    throw new Error(`${missing.length} scraped rows are not in the courses table (${missing.slice(0, 5).join(', ')}); run without --scraped`)
+  const missing = scraped.filter((row) => !seen.has(row.course_id))
+  if (missing.length && !allowNew) {
+    throw new Error(`${missing.length} scraped rows are not in the courses table (${missing.slice(0, 5).map((row) => row.course_id).join(', ')}); run without --scraped`)
   }
+  // allowNew (the local refresh, whose "table" is the last dump): a course the
+  // dump never had gets the scraped columns and no ratings yet.
+  for (const fresh of missing) rows.push(merge({ course_id: fresh.course_id }, fresh))
   return rows
+}
+
+/**
+ * Union of the last instructors.json and a freshly built one. The old file's
+ * course links came from Supabase evaluation history the local refresh cannot
+ * rebuild, so they are kept; a fresh link for the same initial wins.
+ */
+export function mergeInstructorDumps(previous, fresh) {
+  if (!previous) return fresh
+  const names = Array.from(new Set([...(previous.names || []), ...fresh.names])).sort()
+  const merged = {}
+  for (const courseId of [...new Set([...Object.keys(previous.courseLinks || {}), ...Object.keys(fresh.courseLinks)])].sort(byCodeUnit)) {
+    merged[courseId] = { ...(previous.courseLinks?.[courseId] || {}), ...(fresh.courseLinks[courseId] || {}) }
+  }
+  return { names, courseLinks: merged }
+}
+
+/**
+ * The three dumps as strings from catalog rows already in hand. `catalog` is
+ * every row (including ones without sections) for cross-list grouping;
+ * `knownExisting` and `previousInstructors` let a caller without an
+ * evaluations table keep what the last dump knew (see markNewCourses,
+ * mergeInstructorDumps).
+ */
+export function buildDumpFromRows(source, { evaluations = [], catalog = source, knownExisting = new Set(), previousInstructors = null } = {}) {
+  const allRaw = source.filter(isGradeable).map(expandCourseInstructors)
+  // Browse/API dump is offerings only — zero-section shells stay out of the static catalog.
+  const dropped = allRaw.filter((c) => !(c.sections || []).length).length
+  const all = allRaw.filter((c) => (c.sections || []).length > 0)
+  if (dropped) console.log(`  dropped ${dropped} zero-section rows from dump`)
+
+  markNewCourses(evaluations, all, catalog, knownExisting)
+  dropNonPositiveMetrics(all)
+
+  const light = all.map((row) => Object.fromEntries(LIGHT_KEYS.map((k) => [k, row[k]])))
+  const instructors = mergeInstructorDumps(previousInstructors, buildInstructorDump(evaluations, all))
+  return {
+    all,
+    instructors,
+    fullJson: JSON.stringify(all),
+    lightJson: JSON.stringify(light),
+    instructorsJson: JSON.stringify(instructors),
+  }
 }
 
 /**
@@ -478,26 +528,8 @@ export async function buildCatalogDump(supabase, { courses = null, scraped = nul
     : scraped
       ? rowsFromScrape(scraped, await fetchAll(supabase, SCRAPED_MODE_COLUMNS))
       : await fetchAll(supabase)
-  const allRaw = source.filter(isGradeable).map(expandCourseInstructors)
-  // Browse/API dump is offerings only — zero-section shells stay in Supabase for
-  // eval history joins but should not ship in the static catalog.
-  const dropped = allRaw.filter((c) => !(c.sections || []).length).length
-  const all = allRaw.filter((c) => (c.sections || []).length > 0)
-  if (dropped) console.log(`  dropped ${dropped} zero-section rows from dump`)
-
   const evaluations = await fetchEvaluationIndex(supabase)
-  markNewCourses(evaluations, all, source)
-  dropNonPositiveMetrics(all)
-
-  const light = all.map((row) => Object.fromEntries(LIGHT_KEYS.map((k) => [k, row[k]])))
-  const instructors = buildInstructorDump(evaluations, all)
-  return {
-    all,
-    instructors,
-    fullJson: JSON.stringify(all),
-    lightJson: JSON.stringify(light),
-    instructorsJson: JSON.stringify(instructors),
-  }
+  return buildDumpFromRows(source, { evaluations, catalog: source })
 }
 
 async function main() {

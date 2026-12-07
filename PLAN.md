@@ -53,9 +53,9 @@ server log or browser console, and typecheck, lint, and tests pass.
 Goal: the user runs `npm run refresh` whenever a new quarter's or year's schedule is
 posted, and the local catalog updates. No automation, no GitHub Action.
 
-- [ ] Make `scripts/scrape-sections.mjs` stop requiring Supabase env vars when `--out` is
+- [x] Make `scripts/scrape-sections.mjs` stop requiring Supabase env vars when `--out` is
       used (and for `--prior-years`, if that path doesn't need the DB; verify).
-- [ ] Write `scripts/local-refresh.mjs` that:
+- [x] Write `scripts/local-refresh.mjs` that:
   1. runs the section scrape with `--with-explorecourses --out <tmp file>` (pass through an
      optional `--academic-year YYYYYYYY`)
   2. merges the new rows with the current `data/catalog/full.json`, carrying over every
@@ -70,13 +70,13 @@ posted, and the local catalog updates. No automation, no GitHub Action.
   5. runs `--prior-years` and `scripts/scrape-syllabi.mjs --recent 4` (syllabi failure
      should warn, not abort)
   6. prints a summary: courses added, removed, and changed, and per-term section counts
-- [ ] Safety: before writing, refuse to overwrite if the new course count drops by more
+- [x] Safety: before writing, refuse to overwrite if the new course count drops by more
       than ~10% versus the current dump unless `--force` is passed (protects against a
       broken scrape).
-- [ ] Add `"refresh": "node scripts/local-refresh.mjs"` to `package.json`.
-- [ ] Remove `.github/workflows/refresh-courses.yml` (it needs Supabase secrets and
+- [x] Add `"refresh": "node scripts/local-refresh.mjs"` to `package.json`.
+- [x] Remove `.github/workflows/refresh-courses.yml` (it needs Supabase secrets and
       auto-pushes).
-- [ ] Add a test that the merge step preserves ratings for unchanged courses (see
+- [x] Add a test that the merge step preserves ratings for unchanged courses (see
       `tests/dump-catalog-scraped.test.ts` for the existing pattern).
 
 **Done when:** `npm run refresh` completes, the summary looks sane, `git diff --stat

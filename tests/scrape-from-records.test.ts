@@ -67,20 +67,15 @@ describe('which courses are repeatable', () => {
 
 describe('the scrape script', () => {
     const script = join(__dirname, '../scripts/scrape-sections.mjs')
-    const run = (path: string) => {
-        try {
-            execFileSync(process.execPath, [path], { env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '' }, stdio: 'pipe' })
-            return ''
-        } catch (err) {
-            return String((err as { stderr?: Buffer }).stderr)
-        }
-    }
+    // --help returns before any network request, which proves main() ran.
+    // (A bare run is a real scrape now that file output needs no env vars.)
+    const run = (path: string) =>
+        execFileSync(process.execPath, [path, '--help'], { stdio: 'pipe', timeout: 10_000 }).toString()
 
     it('still starts when run, directly or through a symlink, now that tests can import it', () => {
-        // With no Supabase env it stops at its first check, which proves main() ran.
-        expect(run(script)).toMatch(/Missing env vars/)
+        expect(run(script)).toMatch(/Usage: node scripts\/scrape-sections\.mjs/)
         const link = join(mkdtempSync(join(tmpdir(), 'scrape-link-')), 'scrape.mjs')
         symlinkSync(script, link)
-        expect(run(link)).toMatch(/Missing env vars/)
+        expect(run(link)).toMatch(/Usage: node scripts\/scrape-sections\.mjs/)
     })
 })
